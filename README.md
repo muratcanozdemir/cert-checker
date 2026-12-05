@@ -8,6 +8,8 @@ P-256 CA keys:
 
 — [Keeping HTTPS Connections Safe in Chrome](https://blog.google/security/keeping-https-connections-safe-in-chrome/), 2026-12-03
 
+Library and API documentation: <https://muratcanozdemir.github.io/cert-checker/>
+
 ## Install
 
     go install github.com/muratcanozdemir/cert-checker/cmd/cert-checker@latest

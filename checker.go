@@ -1,5 +1,4 @@
-// Package probe connects to a host and evaluates the chains it serves.
-package probe
+package certchecker
 
 import (
 	"context"
@@ -15,30 +14,29 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/muratcanozdemir/cert-checker/internal/check"
 )
 
 // Probe is the result of one handshake.
 type Probe struct {
 	Name string `json:"name"`
-	check.Result
+	Result
 }
 
 // Report is the result for one target.
 type Report struct {
-	Target  string        `json:"target"`
-	Verdict check.Verdict `json:"verdict,omitempty"`
-	Error   string        `json:"error,omitempty"`
-	Probes  []Probe       `json:"probes,omitempty"`
-	Notes   []string      `json:"notes,omitempty"`
+	Target  string   `json:"target"`
+	Verdict Verdict  `json:"verdict,omitempty"`
+	Error   string   `json:"error,omitempty"`
+	Probes  []Probe  `json:"probes,omitempty"`
+	Notes   []string `json:"notes,omitempty"`
 }
 
-// Checker probes targets.
+// Checker probes targets. The zero value is ready to use and safe for
+// concurrent use.
 type Checker struct {
-	Roots   *x509.CertPool
-	Timeout time.Duration // per connection or download
-	NoAIA   bool          // do not download missing intermediates
+	Roots   *x509.CertPool // nil means the Chrome Root Store
+	Timeout time.Duration  // per connection or download; zero means 10s
+	NoAIA   bool           // do not download missing intermediates
 }
 
 // A server holding both an ECDSA and an RSA certificate chooses by what the
@@ -89,13 +87,13 @@ func (c *Checker) Check(ctx context.Context, target string) Report {
 
 	for i, v := range variants {
 		sent, err := c.handshake(ctx, host, addr, v.suites)
-		var res check.Result
+		var res Result
 		switch {
 		case err == nil:
 			res = c.evaluate(ctx, host, sent)
 		case strings.Contains(err.Error(), "failed to parse certificate"):
 			// For example explicit curve parameters, which Go rejects.
-			res = check.Result{Verdict: check.Review, Reason: err.Error()}
+			res = Result{Verdict: Review, Reason: err.Error()}
 		case i == 0:
 			rep.Error = err.Error()
 			return rep
@@ -103,12 +101,19 @@ func (c *Checker) Check(ctx context.Context, target string) Report {
 			rep.Notes = append(rep.Notes, fmt.Sprintf("%s: not offered by server (%v)", v.name, err))
 			continue
 		default:
-			res = check.Result{Verdict: check.Review, Reason: "probe failed: " + err.Error()}
+			res = Result{Verdict: Review, Reason: "probe failed: " + err.Error()}
 		}
 		rep.Probes = append(rep.Probes, Probe{Name: v.name, Result: res})
-		rep.Verdict = check.Worse(rep.Verdict, res.Verdict)
+		rep.Verdict = Worse(rep.Verdict, res.Verdict)
 	}
 	return rep
+}
+
+func (c *Checker) timeout() time.Duration {
+	if c.Timeout <= 0 {
+		return 10 * time.Second
+	}
+	return c.Timeout
 }
 
 // isAlert reports whether the server refused the handshake with a TLS alert.
@@ -118,11 +123,11 @@ func isAlert(err error) bool {
 }
 
 func (c *Checker) handshake(ctx context.Context, host, addr string, suites []uint16) ([]*x509.Certificate, error) {
-	ctx, cancel := context.WithTimeout(ctx, c.Timeout)
+	ctx, cancel := context.WithTimeout(ctx, c.timeout())
 	defer cancel()
 	cfg := &tls.Config{
 		ServerName: host,
-		// Verification happens in check.Evaluate against the Chrome roots;
+		// Verification happens in Evaluate against the Chrome roots;
 		// no application data is sent on this connection.
 		InsecureSkipVerify: true, //nolint:gosec
 		MinVersion:         tls.VersionTLS12,
@@ -140,9 +145,9 @@ func (c *Checker) handshake(ctx context.Context, host, addr string, suites []uin
 
 // evaluate checks the served chain and, if no trusted path exists, retries
 // after following the AIA caIssuers URLs, as Chrome does.
-func (c *Checker) evaluate(ctx context.Context, host string, sent []*x509.Certificate) check.Result {
-	opts := check.Options{DNSName: host, Roots: c.Roots}
-	res := check.Evaluate(sent, opts)
+func (c *Checker) evaluate(ctx context.Context, host string, sent []*x509.Certificate) Result {
+	opts := Options{DNSName: host, Roots: c.Roots}
+	res := Evaluate(sent, opts)
 	if len(res.Paths) > 0 || c.NoAIA || len(sent) == 0 {
 		return res
 	}
@@ -159,7 +164,7 @@ func (c *Checker) evaluate(ctx context.Context, host string, sent []*x509.Certif
 				all = append(all, cert)
 			}
 		}
-		if retry := check.Evaluate(all, opts); len(retry.Paths) > 0 {
+		if retry := Evaluate(all, opts); len(retry.Paths) > 0 {
 			retry.Reason += " (intermediate fetched via AIA; the server does not send a complete chain)"
 			return retry
 		}
@@ -169,7 +174,7 @@ func (c *Checker) evaluate(ctx context.Context, host string, sent []*x509.Certif
 
 // fetch downloads one DER or PEM certificate. PKCS#7 bundles are not supported.
 func (c *Checker) fetch(ctx context.Context, url string) (*x509.Certificate, error) {
-	ctx, cancel := context.WithTimeout(ctx, c.Timeout)
+	ctx, cancel := context.WithTimeout(ctx, c.timeout())
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {

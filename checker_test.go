@@ -1,4 +1,4 @@
-package probe
+package certchecker
 
 import (
 	"context"
@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/muratcanozdemir/cert-checker/internal/check"
 	"github.com/muratcanozdemir/cert-checker/internal/testpki"
 )
 
@@ -66,13 +65,13 @@ func TestCheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := c.evaluate(context.Background(), testpki.Host, sent); got.Verdict != check.Affected {
+	if got := c.evaluate(context.Background(), testpki.Host, sent); got.Verdict != Affected {
 		t.Fatalf("got %s: %s", got.Verdict, got.Reason)
 	}
 
 	// Through Check, the IP does not match the name: fail closed.
 	rep := c.Check(context.Background(), addr)
-	if rep.Verdict != check.Review || rep.Error != "" {
+	if rep.Verdict != Review || rep.Error != "" {
 		t.Fatalf("got %+v", rep)
 	}
 	// ECDSA-only server: the RSA probe is refused and only noted.
@@ -96,7 +95,7 @@ func TestCheckFetchesMissingIntermediate(t *testing.T) {
 
 	c := &Checker{Roots: roots, Timeout: 5 * time.Second}
 	got := c.evaluate(context.Background(), testpki.Host, []*x509.Certificate{leaf.Cert})
-	if got.Verdict != check.NotAffected {
+	if got.Verdict != NotAffected {
 		t.Fatalf("got %s: %s", got.Verdict, got.Reason)
 	}
 }

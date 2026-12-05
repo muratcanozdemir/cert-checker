@@ -23,3 +23,7 @@ update-rootstore:
 
 snapshot:
 	goreleaser release --snapshot --clean
+
+.PHONY: docs
+docs:
+	go run ./internal/docgen -out dist/docs
