@@ -14,9 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/muratcanozdemir/cert-checker/internal/check"
-	"github.com/muratcanozdemir/cert-checker/internal/probe"
-	"github.com/muratcanozdemir/cert-checker/internal/rootstore"
+	certchecker "github.com/muratcanozdemir/cert-checker"
 )
 
 // Exit codes.
@@ -58,12 +56,12 @@ func Run(ctx context.Context, args []string, version string, stdin io.Reader, st
 		return ExitError
 	}
 
-	store, err := rootstore.Load()
+	roots, storeVersion, err := certchecker.ChromeRoots()
 	if err != nil {
 		return fail(err)
 	}
 	if *showVer {
-		_, _ = fmt.Fprintf(stdout, "cert-checker %s (Chrome Root Store %s)\n", version, store.Version)
+		_, _ = fmt.Fprintf(stdout, "cert-checker %s (Chrome Root Store %s)\n", version, storeVersion)
 		return 0
 	}
 
@@ -83,8 +81,8 @@ func Run(ctx context.Context, args []string, version string, stdin io.Reader, st
 		return fail(errors.New("-concurrency and -timeout must be positive"))
 	}
 
-	checker := &probe.Checker{Roots: store.Pool(), Timeout: *timeout, NoAIA: *noAIA}
-	reports := make([]probe.Report, len(targets))
+	checker := &certchecker.Checker{Roots: roots, Timeout: *timeout, NoAIA: *noAIA}
+	reports := make([]certchecker.Report, len(targets))
 	sem := make(chan struct{}, *jobs)
 	var wg sync.WaitGroup
 	for i, t := range targets {
@@ -100,11 +98,11 @@ func Run(ctx context.Context, args []string, version string, stdin io.Reader, st
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")
 		err = enc.Encode(struct {
-			RootStore string         `json:"chrome_root_store_version"`
-			Results   []probe.Report `json:"results"`
-		}{store.Version, reports})
+			RootStore string               `json:"chrome_root_store_version"`
+			Results   []certchecker.Report `json:"results"`
+		}{storeVersion, reports})
 	} else {
-		err = writeText(stdout, store.Version, reports)
+		err = writeText(stdout, storeVersion, reports)
 	}
 	if err != nil {
 		return fail(err)
@@ -113,19 +111,19 @@ func Run(ctx context.Context, args []string, version string, stdin io.Reader, st
 }
 
 // exitCode reports AFFECTED over errors, and errors over REVIEW.
-func exitCode(reports []probe.Report) int {
-	var worst check.Verdict
+func exitCode(reports []certchecker.Report) int {
+	var worst certchecker.Verdict
 	failed := false
 	for _, r := range reports {
-		worst = check.Worse(worst, r.Verdict)
+		worst = certchecker.Worse(worst, r.Verdict)
 		failed = failed || r.Error != ""
 	}
 	switch {
-	case worst == check.Affected:
+	case worst == certchecker.Affected:
 		return ExitAffected
 	case failed:
 		return ExitError
-	case worst == check.Review:
+	case worst == certchecker.Review:
 		return ExitReview
 	}
 	return ExitNotAffected
@@ -151,7 +149,7 @@ func readTargets(name string, stdin io.Reader) (targets []string, err error) {
 	return targets, sc.Err()
 }
 
-func writeText(w io.Writer, storeVersion string, reports []probe.Report) error {
+func writeText(w io.Writer, storeVersion string, reports []certchecker.Report) error {
 	var b strings.Builder
 	for _, r := range reports {
 		if r.Error != "" {

@@ -1,6 +1,4 @@
-// Package check decides whether a certificate chain is affected by Chrome's
-// distrust of ECDSA P-256 CA keys.
-package check
+package certchecker
 
 import (
 	"crypto/ecdsa"
@@ -8,6 +6,8 @@ import (
 	"crypto/x509"
 	"fmt"
 	"time"
+
+	"github.com/muratcanozdemir/cert-checker/internal/rootstore"
 )
 
 // Verdict is the outcome for a chain or a host.
@@ -45,11 +45,11 @@ type Result struct {
 	Paths   [][]Cert `json:"paths,omitempty"`
 }
 
-// Options configures Evaluate.
+// Options configures [Evaluate].
 type Options struct {
 	DNSName string
-	Roots   *x509.CertPool
-	Now     time.Time // zero means the current time
+	Roots   *x509.CertPool // nil means the Chrome Root Store, not the system roots
+	Now     time.Time      // zero means the current time
 }
 
 // Evaluate builds every path from sent[0] to a trusted root, using the other
@@ -60,13 +60,17 @@ func Evaluate(sent []*x509.Certificate, opts Options) Result {
 	if len(sent) == 0 {
 		return Result{Verdict: Review, Reason: "no certificate received"}
 	}
+	roots, err := rootsOrChrome(opts.Roots)
+	if err != nil {
+		return Result{Verdict: Review, Reason: err.Error()}
+	}
 	inter := x509.NewCertPool()
 	for _, c := range sent[1:] {
 		inter.AddCert(c)
 	}
 	chains, err := sent[0].Verify(x509.VerifyOptions{
 		DNSName:       opts.DNSName,
-		Roots:         opts.Roots,
+		Roots:         roots,
 		Intermediates: inter,
 		CurrentTime:   opts.Now,
 		KeyUsages:     []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
@@ -120,4 +124,22 @@ func keyName(c *x509.Certificate) string {
 		return "ECDSA " + k.Curve.Params().Name
 	}
 	return c.PublicKeyAlgorithm.String()
+}
+
+// ChromeRoots returns the trust anchors of the embedded Chrome Root Store
+// snapshot and its version. Per-root constraints are not applied.
+func ChromeRoots() (*x509.CertPool, string, error) {
+	store, err := rootstore.Load()
+	if err != nil {
+		return nil, "", err
+	}
+	return store.Pool(), store.Version, nil
+}
+
+func rootsOrChrome(roots *x509.CertPool) (*x509.CertPool, error) {
+	if roots != nil {
+		return roots, nil
+	}
+	pool, _, err := ChromeRoots()
+	return pool, err
 }
