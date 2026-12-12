@@ -135,6 +135,9 @@ pre { overflow-x: auto; padding: .8rem 1rem; border: 1px solid #8886; border-rad
 code, pre { font-family: ui-monospace, monospace; font-size: .9em; }
 h2, h3 { margin-top: 2rem; }
 </style>
+<!-- Shared look for all project sites, served by muratcanozdemir.github.io. -->
+<link rel="stylesheet" href="/theme/v1/godoc.css">
+<script src="/theme/v1/bar.js" defer></script>
 </head>
 <body>
 <h1>package {{.Name}}</h1>
