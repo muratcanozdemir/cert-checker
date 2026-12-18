@@ -32,7 +32,8 @@ type Report struct {
 }
 
 // Checker probes targets. The zero value is ready to use and safe for
-// concurrent use.
+// concurrent use. As with [Options], verdicts under custom Roots do not say what
+// Chrome will block.
 type Checker struct {
 	Roots   *x509.CertPool // nil means the Chrome Root Store
 	Timeout time.Duration  // per connection or download; zero means 10s

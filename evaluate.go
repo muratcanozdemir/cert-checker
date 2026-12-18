@@ -45,7 +45,9 @@ type Result struct {
 	Paths   [][]Cert `json:"paths,omitempty"`
 }
 
-// Options configures [Evaluate].
+// Options configures [Evaluate]. The Chrome change covers only chains to Chrome
+// Root Store roots, so verdicts under other Roots report which CA keys are
+// P-256, not what Chrome will block.
 type Options struct {
 	DNSName string
 	Roots   *x509.CertPool // nil means the Chrome Root Store, not the system roots

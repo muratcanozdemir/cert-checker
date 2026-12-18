@@ -2,9 +2,11 @@
 // Chrome's planned distrust of ECDSA P-256 CA keys:
 //
 //	As of March 15, 2027, Chrome intends to stop trusting Certification
-//	Authority (CA) keys using ECDSA P-256 (secp256r1).
+//	Authority (CA) keys using ECDSA P-256 (secp256r1) in certificate chains
+//	that lead to a root included in the Chrome Root Store.
 //
-// The source is [Keeping HTTPS Connections Safe in Chrome], 2026-12-03.
+// The source is [Keeping HTTPS Connections Safe in Chrome], 2026-12-03, updated
+// 2026-12-11. Locally trusted private PKIs are not blocked by this change.
 //
 // # Installation
 //
@@ -40,9 +42,14 @@
 //
 // # Limits
 //
-//   - The announcement does not say whether roots count, how cross-signed paths
-//     are handled, or how private CAs are treated. This package counts roots,
-//     and reports disagreeing paths and private CAs as [Review].
+//   - The announcement does not explicitly say whether a root's own key counts,
+//     or how cross-signed paths are handled. This package counts roots, and
+//     reports disagreeing paths as [Review].
+//   - With the default Chrome roots, a chain from a private CA is reported as
+//     [Review], because there is no trusted path.
+//   - The same key check applies to any roots you supply. With private roots,
+//     [Affected] means a P-256 CA key is present, not that Chrome will block
+//     the chain.
 //   - Paths are built by Go, not by Chrome's verifier, and Root Store
 //     constraints are not applied.
 //   - Dual certificates are not probed on TLS 1.3-only servers.
