@@ -25,8 +25,10 @@ const (
 	ExitReview      = 3
 )
 
-const policy = `Chrome policy (2026-12-03): "As of March 15, 2027, Chrome intends to stop trusting
-Certification Authority (CA) keys using ECDSA P-256 (secp256r1)."`
+const policy = `Chrome policy (2026-12-03, updated 2026-12-11): "As of March 15, 2027, Chrome intends
+to stop trusting Certification Authority (CA) keys using ECDSA P-256 (secp256r1) in
+certificate chains that lead to a root included in the Chrome Root Store."
+Locally trusted private PKIs are not blocked by this change.`
 
 // Run executes the command and returns the exit code.
 func Run(ctx context.Context, args []string, version string, stdin io.Reader, stdout, stderr io.Writer) int {

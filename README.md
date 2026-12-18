@@ -4,9 +4,12 @@ Reports whether TLS hosts are affected by Chrome's planned distrust of ECDSA
 P-256 CA keys:
 
 > As of March 15, 2027, Chrome intends to stop trusting Certification Authority
-> (CA) keys using ECDSA P-256 (secp256r1).
+> (CA) keys using ECDSA P-256 (secp256r1) in certificate chains that lead to a
+> root included in the Chrome Root Store.
 
-— [Keeping HTTPS Connections Safe in Chrome](https://blog.google/security/keeping-https-connections-safe-in-chrome/), 2026-12-03
+— [Keeping HTTPS Connections Safe in Chrome](https://blog.google/security/keeping-https-connections-safe-in-chrome/), 2026-12-03, updated 2026-12-11
+
+Locally trusted private PKIs are not blocked by this change.
 
 Library and API documentation: <https://muratcanozdemir.github.io/cert-checker/>
 
@@ -40,10 +43,16 @@ In a batch, `AFFECTED` wins over errors, and errors win over `REVIEW`.
 
 ## Limits
 
-- The Chrome announcement does not say whether roots count, how cross-signed
-  alternate paths are handled, or how private CAs are treated. This tool counts
-  roots (the output shows which certificate matched), reports disagreeing paths
-  as `REVIEW`, and reports private CAs as `REVIEW`.
+- The Chrome announcement does not explicitly say whether a root's own key
+  counts, or how cross-signed alternate paths are handled. This tool counts
+  roots (the output shows which certificate matched) and reports disagreeing
+  paths as `REVIEW`.
+- The command reports chains from private CAs as `REVIEW` (no trusted path),
+  because it cannot tell them from broken public chains. If you know the CA is
+  private, this Chrome change does not block it.
+- The library applies the same key check to any roots you supply. With private
+  roots, `AFFECTED` means a P-256 CA key is present, not that Chrome will block
+  the chain.
 - Paths are built by Go, not by Chrome's verifier. Root Store constraints are not
   applied.
 - Dual-certificate selection is not probed for TLS 1.3-only servers.
